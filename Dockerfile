@@ -1,23 +1,10 @@
-# BmC (the cubing engine) commit that goes into the image. To ship a newer
-# engine, change this value and nothing else.
-ARG BMC_REF=229600ea973a721c620a78799ed8ba8680a79caf
+# The BmC repo's commit/branch/tag to install into the Docker image
+ARG BMC_REF=2eda09de7b3268762b518be7cbab35aecf14460a
 
-# --- TEMPORARY: building from a local BmC checkout ---------------------------
-# While upstream BmC is unstable, the engine is NOT pulled from GitHub. Instead
-# the `bmc` build context below is supplied from a local checkout at build time:
-#
-#   docker build \
-#     --build-context bmc=/home/ayco/git-repos/bmd-github/BmC \
-#     -t ghcr.io/biodiversity-meets-data/bmd-dataspace-utils:local .
-#
-# That checkout is expected to be on 229600ea with the map_taxonkeys_to_columns
-# argument-order fix applied. To go back to pulling from GitHub, un-comment the
-# two lines below and drop the --build-context flag.
-#
-# FROM scratch AS bmc
-# ADD "https://github.com/Biodiversity-Meets-Data/BmC.git#${BMC_REF}" "/"
-# -----------------------------------------------------------------------------
-
+FROM scratch AS bmc
+# Bring the global ARG into this build stage's scope
+ARG BMC_REF
+ADD "https://github.com/Biodiversity-Meets-Data/BmC.git#${BMC_REF}" "/"
 
 FROM mambaorg/micromamba:2.9.0-debian12-slim
 ARG BMC_REF
@@ -43,7 +30,6 @@ COPY --from=bmc --chown=$MAMBA_USER:$MAMBA_USER /pyproject.toml /tmp/bmc/
 COPY --from=bmc --chown=$MAMBA_USER:$MAMBA_USER /src/bmc /tmp/bmc/src/bmc
 RUN pip install --no-deps /tmp/bmc && rm -rf /tmp/bmc
 
-COPY --from=bmc --chown=$MAMBA_USER:$MAMBA_USER /meta/chelsa_gp_stac /app/meta/chelsa_gp_stac
 COPY --chown=$MAMBA_USER:$MAMBA_USER create_cube.py /app/create_cube.py
 
 ENV PYTHONUNBUFFERED=1
@@ -53,5 +39,4 @@ VOLUME /output
 # The base image's entrypoint script activates the conda environment first.
 ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "python", "/app/create_cube.py", \
            "--output-dir", "/output", \
-           "--chelsa-catalog", "/app/meta/chelsa_gp_stac/chelsa_master.parquet", \
            "/recipe.yaml"]
