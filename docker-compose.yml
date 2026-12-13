@@ -1,13 +1,9 @@
 services:
-  cube:
+  cubing_engine:
     image: "ghcr.io/biodiversity-meets-data/bmd-dataspace-utils:${IMAGE_VERSION:-main}"
-    # TEMPORARY: while building locally, the image is built by hand with a
-    # --build-context (see the Dockerfile header), so compose must not try to
-    # build it itself from this directory alone. Un-comment to restore the
-    # normal GitHub-based build.
-    # build: .
-    env_file:
-      - path: .env
-        required: false
+    build: .
     volumes:
       - "${CUBE_OUTPUT_DIR:?}:/output"
+    env_file:
+      - path: app.env
+        required: false
