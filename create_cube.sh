@@ -16,7 +16,7 @@ fi
 RECIPE="$1"
 shift # whatever is left is passed on to create_cube.py
 
-# Ensure --output-dir is not passed. --output-dir is a valid argument to
+# Ensure --output-dir is *not* passed. --output-dir is a valid argument to
 # create_cube.py when you run it directly on the command line. But here
 # we will run it inside a Docker container. The Dockerfile fixes --output
 # at /output. A second --output-dir would override that location, causing
@@ -40,7 +40,7 @@ if [[ ! -f "${RECIPE}" ]]; then
     exit 1
   fi
 fi
-RECIPE="$(realpath "$RECIPE")"  # resolve to absolute path before we change directory
+RECIPE="$(realpath "$RECIPE")"
 
 if [[ ! -f "${BASE_DIR}/.env" ]]; then
   echo "Missing .env file. Copy env.template to .env first"
@@ -53,7 +53,7 @@ if [[ ! -f "${BASE_DIR}/app.env" ]]; then
   sleep 3
 fi
 
-# Run from the repo so docker compose finds docker-compose.yml, .env and app.env.
+# Run from the repo root so docker compose finds docker-compose.yml, .env and app.env.
 cd "$BASE_DIR" || exit 1
 
 echo "Starting container"

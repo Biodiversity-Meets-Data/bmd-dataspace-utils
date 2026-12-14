@@ -1,2 +1,6 @@
+# Exclude everything in this repo:
 *
+
+# Except:
 !create_cube.py
+!requirements.txt

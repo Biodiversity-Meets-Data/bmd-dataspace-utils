@@ -30,7 +30,7 @@ COPY --from=bmc --chown=$MAMBA_USER:$MAMBA_USER /pyproject.toml /tmp/bmc/
 COPY --from=bmc --chown=$MAMBA_USER:$MAMBA_USER /src/bmc /tmp/bmc/src/bmc
 RUN pip install --no-deps /tmp/bmc && rm -rf /tmp/bmc
 
-COPY --chown=$MAMBA_USER:$MAMBA_USER requirements.txt /app/requirements.txt
+COPY --chown=$MAMBA_USER:$MAMBA_USER /requirements.txt /app/requirements.txt
 RUN pip install -r /app/requirements.txt
 
 COPY --chown=$MAMBA_USER:$MAMBA_USER create_cube.py /app/create_cube.py

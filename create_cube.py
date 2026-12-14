@@ -1,6 +1,5 @@
 #!/usr/bin/env python
-"""
-Generate a data cube from a recipe file.
+"""Generate a data cube from a recipe file.
 
     create_cube.py RECIPE --output-dir DIR [--max-workers N]
                    [--store --s3-prefix PREFIX [--s3-bucket B] [--s3-endpoint URL]]
@@ -8,30 +7,24 @@ Generate a data cube from a recipe file.
 The recipe is a YAML file in the BmC recipe format (see config/template_recipe.yaml
 in the BmC repository).
 
-Cubing Engine instances running on the BMD dataspace write their output to a
-dataspace-defined location (--output-dir). Any base_dir or paths.base_dir settings
-in the recipe are ignored. The cube ends up DIR/<cube_name>. Therefore cube_name
-(and dataset_name, if present) must be a plain name, not a path. The ENTRYPOINT of
-the Docker image sets --output-dir to /output, leaving it to the docker host to
-determine the location on the host.
+The recipe does not decide where the cube is written. --output-dir replaces any
+base_dir or paths.base_dir in the recipe, and the cube ends up in
+DIR/<cube_name>. For that reason cube_name (and dataset_name, if present) must be
+a plain name, not a path. The Docker image passes --output-dir /output itself.
 
-You must pass --store to upload the finished cube to S3. Every asset listed in the
-STAC item produced by the Cubing Engine is sent as an individual object and the item's
-hrefs are rewritten to point at those objects. The bucket comes from --s3-bucket or
-the S3_BUCKET environment variable; --s3-prefix (required when storing) places the cube
-under a key prefix. AWS credentials are read from the environment the usual way
+With --store the finished cube is also uploaded to S3: every asset listed in the
+STAC item is sent as an individual object and the item's hrefs are rewritten to
+point at those objects. The bucket comes from --s3-bucket or the S3_BUCKET
+environment variable; --s3-prefix (required when storing) places the cube under a
+key prefix. AWS credentials are read from the environment the usual way
 (AWS_ACCESS_KEY_ID etc.).
 
+Pass --no-generate to skip the engine and (re)upload a cube that already exists
+at DIR/<cube_name> — useful for iterating on the S3 step without regenerating.
+
 Credentials are read from the environment and never prompted for:
-
-When using GBIF:
-- GBIF_USER
-- GBIF_MAIL
-- GBIF_PWD
-
-When using WekEO:
-- HDA_USER
-- HDA_PASSWORD
+    GBIF_USER, GBIF_MAIL, GBIF_PWD    GBIF source, unless it uses local_file_path
+    HDA_USER, HDA_PASSWORD            WEkEO source
 
 Exit status: 0 on success, 1 if cube generation failed or wrote no output for
 an enabled source, 2 if the invocation, recipe or credentials are invalid.
@@ -79,6 +72,12 @@ def parse_args(argv):
         default=4,
         help="number of parallel workers (default: %(default)s)",
     )
+    parser.add_argument("--generate",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="run the cubing engine; use --no-generate to upload a cube that "
+             "already exists in the output directory (default: %(default)s)",
+    )
     parser.add_argument("--store",
         action=argparse.BooleanOptionalAction,
         default=False,
@@ -96,6 +95,9 @@ def parse_args(argv):
     )
     args = parser.parse_args(argv)
 
+    # Which --s3-* options the caller actually typed. The bucket also has an
+    # environment fallback, folded in afterwards so the rest of the program sees
+    # one value regardless of where it came from.
     given_s3 = [
         name
         for name, value in (
@@ -115,6 +117,9 @@ def parse_args(argv):
             parser.error("storing needs a non-empty --s3-prefix")
     elif given_s3:
         parser.error("the --s3-* options only apply with --store; got " + ", ".join(given_s3))
+
+    if not args.generate and not args.store:
+        parser.error("--no-generate with --no-store leaves nothing to do")
 
     return args
 
@@ -286,40 +291,41 @@ def main(argv=None):
     try:
         recipe = load_recipe(args.recipe)
         modify_recipe(recipe, args.output_dir)
-        creds = read_credentials(recipe)
+        creds = read_credentials(recipe) if args.generate else None
     except InvalidInput as e:
         logger.error("%s", e)
         return EXIT_INVALID
 
-    faulthandler.enable()
+    if args.generate:
+        faulthandler.enable()
 
-    # Imported late: it pulls in GDAL, dask and friends, which takes a while
-    # and is wasted effort when the arguments turn out to be wrong.
-    from bmc.cube.orchestrator.bmd import bmdCube
+        # Imported late: it pulls in GDAL, dask and friends, which takes a while
+        # and is wasted effort when the arguments turn out to be wrong.
+        from bmc.cube.orchestrator.bmd import bmdCube
 
-    # The engine reads its recipe from a file, so hand it the effective one.
-    with tempfile.TemporaryDirectory() as tmp:
-        effective = os.path.join(tmp, "recipe.yaml")
-        with open(effective, "w", encoding="utf-8") as f:
-            yaml.safe_dump(recipe, f, sort_keys=False)
-        try:
-            bmdCube().process_recipe(
-                recipe_file=effective,
-                recipe_path=tmp,
-                max_workers=args.max_workers,
-                logger=logger,
-                creds=creds,
-            )
-        except Exception:
-            logger.exception("cube generation failed")
-            return EXIT_FAILED
+        # The engine reads its recipe from a file, so hand it the effective one.
+        with tempfile.TemporaryDirectory() as tmp:
+            effective = os.path.join(tmp, "recipe.yaml")
+            with open(effective, "w", encoding="utf-8") as f:
+                yaml.safe_dump(recipe, f, sort_keys=False)
+            try:
+                bmdCube().process_recipe(
+                    recipe_file=effective,
+                    recipe_path=tmp,
+                    max_workers=args.max_workers,
+                    logger=logger,
+                    creds=creds,
+                )
+            except Exception:
+                logger.exception("cube generation failed")
+                return EXIT_FAILED
 
     cube_dir = os.path.join(recipe["base_dir"], recipe["cube_name"])
     missing = missing_outputs(recipe, cube_dir)
     if missing:
-        logger.error("no output written for: %s", ", ".join(missing))
+        logger.error("no cube output at %s (missing: %s)", cube_dir, ", ".join(missing))
         return EXIT_FAILED
-    logger.info("cube written to %s", cube_dir)
+    logger.info("cube at %s", cube_dir)
 
     if args.store:
         upload_cube(cube_dir, args.s3_bucket, args.s3_prefix, args.s3_endpoint, logger)
