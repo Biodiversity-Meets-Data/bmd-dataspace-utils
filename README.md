@@ -21,7 +21,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/biodiversity-meets-data/bmd-dataspace-utils:main
 ```
 
-`app.env` holds the environment variables that [create_cube.py](/create_cube.py) reads inside the container (see
+`app.env` contains the environment variables that [create_cube.py](/create_cube.py) reads inside the container (see
 [app.env.template](/app.env.template)). You can omit the `--env-file app.env` line when none are needed — for example, a
 (rather useless) CHELSA-only cube that isn't uploaded to S3 needs no credentials at all. Use a tag other than `main` to
 run a specific version of the bmd-dataspace-utils image.
@@ -59,15 +59,22 @@ A few things to note about the last (`docker compose run`) command:
 A convenience script, [create_cube.sh](/create_cube.sh), is provided to simplify running the Cubing Engine using Docker
 Compose. It basically wraps the above `docker compose` command. It takes at least one argument: the full path to the
 recipe file. You can add extra arguments after the recipe file. These will be passed on, as-is, to `create_cube.py`
-inside the container. See below.
+inside the container. An example that should run straight out of the box:
+
+```bash
+# Note the relative path to the recipe file. Recipes *inside* this repository are
+# this only ones that can be specified by their relative path.
+create_cube.sh examples/chelsa-only-cube/chelsa-only.yaml --no-store
+```
+
+See the next paragraph for an overview of available command line switches.
 
 ### Steering the Cube Generation Process
 
 Running the above `docker run`, `docker compose run`, or `create_cube.sh` command with just a recipe file, while
 possible, will not let you do much. As mentioned, creating a CHELSA-only cube and not uploading it to S3 can be done
-with
-_just_ a recipe file — no `app.env` or extra command line arguments needed. In production, though, you will always want
-to send the cube to S3 storage.
+with _just_ a recipe file — no `app.env` or extra command line arguments needed. In production, though, you will always 
+want to send the cube to S3 storage.
 
 Using create_cube.sh, the command line would then look like this:
 
@@ -82,7 +89,7 @@ command: after the image name for `docker run`, and after `cubing_engine` for `d
 Below is a table of all environment variables read by, and command line arguments you can pass to `create_cube.py`. The
 `--output-dir` argument is a special case. It is a valid, and even required argument when running `create_cube.py`
 directly on the command line. However, **do not pass it to create_cube.sh** (or `docker run` or `docker compose run`).
-This will run `create_cube.py` inside the Docker container. The [Dockerfile](/Dockerfile) for that container fixes
+In that case, `create_cube.py` is run inside the Docker container. The [Dockerfile](/Dockerfile) for that container fixes
 `--output-dir` at `/output` (inside the container). A second `--output-dir` would override that location, causing the
 cube to end up in no man's land inside the container and disappear once the container exits.
 
