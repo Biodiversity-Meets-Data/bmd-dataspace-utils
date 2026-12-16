@@ -72,54 +72,44 @@ def parse_args(argv):
         default=4,
         help="number of parallel workers (default: %(default)s)",
     )
-    parser.add_argument("--generate",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="run the cubing engine; use --no-generate to upload a cube that "
-             "already exists in the output directory (default: %(default)s)",
-    )
-    parser.add_argument("--store",
+    parser.add_argument("--no-generate",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="upload the cube to S3 after generating it; the --s3-* options only "
-             "apply with this (default: %(default)s)",
+        help="do not run the cubing engine; upload a cube that already "
+             "exists in the output directory (default: %(default)s)",
+    )
+    parser.add_argument("--no-publish",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Only create the cube; do not upload to AWS or post the STAC item "
+             "(default: %(default)s)",
     )
     parser.add_argument("--s3-bucket",
+        default=os.environ.get("S3_BUCKET"),
         help="bucket to upload to; falls back to the S3_BUCKET environment variable",
     )
     parser.add_argument("--s3-prefix",
-        help="key prefix under the bucket; required and non-empty when storing",
+        help="key prefix under the bucket; required and non-empty when publishing the cube",
     )
     parser.add_argument("--s3-endpoint",
         help="S3 endpoint URL for a non-AWS store (default: AWS)",
     )
+
     args = parser.parse_args(argv)
 
-    # Which --s3-* options the caller actually typed. The bucket also has an
-    # environment fallback, folded in afterwards so the rest of the program sees
-    # one value regardless of where it came from.
-    given_s3 = [
-        name
-        for name, value in (
-            ("--s3-bucket", args.s3_bucket),
-            ("--s3-prefix", args.s3_prefix),
-            ("--s3-endpoint", args.s3_endpoint),
-        )
-        if value is not None
-    ]
-    if args.s3_bucket is None:
-        args.s3_bucket = os.environ.get("S3_BUCKET")
-
-    if args.store:
+    if args.no_publish:
+        if any((args.s3_bucket, args.s3_prefix, args.s3_endpoint)):
+            parser.error("--s3-* arguments not allowed in --no-publish mode")
+    else:
+        if args.s3_bucket is None:
+            args.s3_bucket = os.environ.get("S3_BUCKET")
         if not args.s3_bucket:
-            parser.error("storing needs a bucket: pass --s3-bucket or set S3_BUCKET")
+            parser.error("publishing needs a bucket: pass --s3-bucket or set S3_BUCKET")
         if not args.s3_prefix:
-            parser.error("storing needs a non-empty --s3-prefix")
-    elif given_s3:
-        parser.error("the --s3-* options only apply with --store; got " + ", ".join(given_s3))
+            parser.error("publishing needs a non-empty --s3-prefix")
 
-    if not args.generate and not args.store:
-        parser.error("--no-generate with --no-store leaves nothing to do")
+    if not args.no_generate and not args.no_publish:
+        parser.error("--no-generate with --no-publish leaves nothing to do")
 
     return args
 
@@ -247,7 +237,7 @@ def upload_cube(cube_dir, bucket, prefix, endpoint, logger):
     Upload the cube's assets to S3 and rewrite the STAC item hrefs to match.
 
     The STAC item is the manifest: each of its assets points at a file (a GBIF
-    parquet) or a directory (a CHELSA Zarr store). Directories go up file by
+    parquet file) or a directory (a CHELSA Zarr store). Directories go up file by
     file, so the store stays a set of plain objects. The item itself is uploaded
     last, carrying the rewritten hrefs, so it never points at assets that have
     not landed yet.
@@ -296,10 +286,10 @@ def main(argv=None):
         logger.error("%s", e)
         return EXIT_INVALID
 
-    if args.generate:
+    if not args.no_generate: # do generate the cube (don't use and already-generated cube)
         faulthandler.enable()
 
-        # Imported late: it pulls in GDAL, dask and friends, which takes a while
+        # Lazy import: it pulls in GDAL, dask and friends, which takes a while
         # and is wasted effort when the arguments turn out to be wrong.
         from bmc.cube.orchestrator.bmd import bmdCube
 
@@ -327,7 +317,7 @@ def main(argv=None):
         return EXIT_FAILED
     logger.info("cube at %s", cube_dir)
 
-    if args.store:
+    if not args.no_publish: # do publish the cube and STAC item
         upload_cube(cube_dir, args.s3_bucket, args.s3_prefix, args.s3_endpoint, logger)
 
     return 0

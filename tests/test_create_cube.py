@@ -133,49 +133,49 @@ class TestLoadRecipe:
 class TestOutputLocation:
     def test_base_dir_is_set_from_the_output_dir(self, catalog):
         recipe = recipe_dict()
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert recipe["base_dir"] == "/output"
 
     def test_the_recipe_cannot_choose_the_output_dir(self, catalog, caplog):
         recipe = recipe_dict("base_dir: /somewhere/else\n" + RECIPE)
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert recipe["base_dir"] == "/output"
         assert "ignoring base_dir '/somewhere/else'" in caplog.text
 
     def test_paths_base_dir_is_replaced_too(self, catalog, caplog):
         recipe = recipe_dict("paths: {base_dir: /somewhere/else, raw_dir: /raw}\n" + RECIPE)
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert recipe["paths"]["base_dir"] == "/output"
         assert recipe["paths"]["raw_dir"] == "/raw"
         assert "ignoring paths.base_dir" in caplog.text
 
     def test_paths_section_is_not_added_when_absent(self, catalog):
         recipe = recipe_dict()
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert "paths" not in recipe
 
     def test_no_warning_when_the_recipe_agrees(self, catalog, caplog):
         recipe = recipe_dict("base_dir: /output\n" + RECIPE)
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert caplog.text == ""
 
     @pytest.mark.parametrize("value", [None, ""])
     def test_output_dir_must_not_be_empty(self, catalog, value):
         with pytest.raises(InvalidInput, match="--output-dir"):
-            create_cube._modify_recipe(recipe_dict(), value, str(catalog))
+            create_cube.modify_recipe(recipe_dict(), value, str(catalog))
 
 
 class TestNames:
     @pytest.mark.parametrize("name", ["demo", "europe_chelsa_10km.v2", "a-b", "'2018'"])
     def test_plain_names_are_accepted(self, catalog, name):
         recipe = recipe_dict(RECIPE.replace("demo", name))
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
 
     def test_unquoted_number_is_rejected(self, catalog):
         # YAML reads an unquoted 2018 as an integer, which the engine cannot join to a path
         recipe = recipe_dict(RECIPE.replace("demo", "2018"))
         with pytest.raises(InvalidInput, match="cube_name"):
-            create_cube._modify_recipe(recipe, "/output", str(catalog))
+            create_cube.modify_recipe(recipe, "/output", str(catalog))
 
     @pytest.mark.parametrize(
         "name", ["../escape", "/etc/passwd", "a/b", "..", ".", "", " demo", "a\\b"]
@@ -185,21 +185,21 @@ class TestNames:
         recipe = recipe_dict(RECIPE)
         recipe[key] = name
         with pytest.raises(InvalidInput, match=key):
-            create_cube._modify_recipe(recipe, "/output", str(catalog))
+            create_cube.modify_recipe(recipe, "/output", str(catalog))
 
     def test_cube_name_is_required(self, catalog):
         recipe = recipe_dict("spatial: {}\n")
         with pytest.raises(InvalidInput, match="no 'cube_name'"):
-            create_cube._modify_recipe(recipe, "/output", str(catalog))
+            create_cube.modify_recipe(recipe, "/output", str(catalog))
 
     def test_dataset_name_is_optional(self, catalog):
-        create_cube._modify_recipe(recipe_dict(), "/output", str(catalog))
+        create_cube.modify_recipe(recipe_dict(), "/output", str(catalog))
 
     def test_names_must_be_strings(self, catalog):
         recipe = recipe_dict(RECIPE)
         recipe["cube_name"] = ["demo"]
         with pytest.raises(InvalidInput, match="cube_name"):
-            create_cube._modify_recipe(recipe, "/output", str(catalog))
+            create_cube.modify_recipe(recipe, "/output", str(catalog))
 
 
 class TestCatalog:
@@ -208,27 +208,27 @@ class TestCatalog:
             "cube_name: demo\nspatial: {}\n"
             "sources: {chelsa: {enabled: true, catalog_path: 'C:/elsewhere.parquet'}}\n"
         )
-        create_cube._modify_recipe(recipe, "/output", str(catalog))
+        create_cube.modify_recipe(recipe, "/output", str(catalog))
         assert recipe["sources"]["chelsa"]["catalog_path"] == str(catalog)
 
     def test_missing_catalog_file(self, tmp_path):
         with pytest.raises(InvalidInput, match="CHELSA catalog not found"):
-            create_cube._modify_recipe(recipe_dict(), "/output", str(tmp_path / "nope"))
+            create_cube.modify_recipe(recipe_dict(), "/output", str(tmp_path / "nope"))
 
     def test_no_catalog_at_all(self):
         with pytest.raises(InvalidInput, match="CHELSA catalog not found: None"):
-            create_cube._modify_recipe(recipe_dict(), "/output", None)
+            create_cube.modify_recipe(recipe_dict(), "/output", None)
 
     def test_catalog_is_not_needed_without_chelsa(self):
         recipe = recipe_dict(
             "cube_name: demo\nspatial: {}\nsources: {chelsa: {enabled: false}}\n"
         )
-        create_cube._modify_recipe(recipe, "/output", None)
+        create_cube.modify_recipe(recipe, "/output", None)
 
     def test_spatial_section_is_required(self, catalog):
         recipe = recipe_dict("cube_name: demo\n")
         with pytest.raises(InvalidInput, match="no 'spatial' section"):
-            create_cube._modify_recipe(recipe, "/output", str(catalog))
+            create_cube.modify_recipe(recipe, "/output", str(catalog))
 
 
 class TestReadCredentials:
